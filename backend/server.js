@@ -2,12 +2,13 @@ const express = require("express");
 const cors = require("cors");
 const sequelize = require("./src/config/db");
 const employeeRoutes = require("./src/routes/employeeRoutes");
-const apiRoutes = require("./src/routes/authRoutes");
+const authRoutes = require("./src/routes/authRoutes");
 const errorMiddleware = require("./src/middleware/errorMiddleware");
 const cookieParser = require("cookie-parser");
 
-app.use(cookieParser());
+
 const app = express();
+app.use(express.json());
 app.use(cookieParser());
 app.use(
   cors({
@@ -17,7 +18,7 @@ app.use(
 );
 app.use(express.json());
 app.use("/api/employees", employeeRoutes);
-app.use("api/auth", apiRoutes);
+app.use("/api/auth", authRoutes);
 app.use(errorMiddleware);
 const PORT = process.env.PORT || 3000;
 async function startServer() {

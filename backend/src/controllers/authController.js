@@ -5,8 +5,12 @@ const jwt = require("../config/jwtconfig");
 
 // LOGIN
 const login = async (req, res, next) => {
-  const payload = req.body;
-
+  console.log("Reach at backend");
+  console.log("Request Body:", req.body);
+  console.log("Content Type:", req.headers["content-type"]);
+  const payload = req.body || {};
+  console.log(payload.email);
+  console.log(payload.password);
   try {
     // 1. Validate input
     if (!payload.email || !payload.password) {

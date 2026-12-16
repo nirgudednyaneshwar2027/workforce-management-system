@@ -1,4 +1,4 @@
-const jwt = require("../config/");
+const jwt = require("jsonwebtoken");
 
 const generateJwtAccessToken = (user) => {
   return jwt.sign(

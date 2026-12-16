@@ -1,5 +1,5 @@
 const express = require("express");
-const { verifyToken } = require("../middleware/authMiddleware");
+const { verifyToken, } = require("../middleware/authMiddleware");
 const router = express.Router();
 const {
   getEmployees,
@@ -13,7 +13,7 @@ const validateEmployee = require("../middleware/employeeValidation");
 
 router.get("/", verifyToken, getEmployees);
 router.get("/:id", verifyToken, getEmployeeById);
-router.post("/", verifyToken, validateEmployee, createEmployee);
+router.post("/",  createEmployee);
 router.patch("/:id", verifyToken, updateEmployees);
 router.delete("/:id", verifyToken, deleteEmployees);
 
