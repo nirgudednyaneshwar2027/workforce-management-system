@@ -1,6 +1,9 @@
 
 import { Navbar, Container, Nav, Dropdown, Badge } from "react-bootstrap";
-
+import { useDispatch } from "react-redux";
+import { useNavigate } from "react-router-dom";
+import { logout } from "../redux/slices/authSlice";
+import axiosInstance from "../services/api";
 import {
   Bell,
   PersonCircle,
@@ -9,6 +12,19 @@ import {
 } from "react-bootstrap-icons";
 
 const AppNavbar = () => {
+
+  const handleLogout = async () => {
+    try {
+      await axiosInstance.post("/auth/logout");
+      dispatch(logout());
+      navigate("/login", { replace: true });
+    } catch (error) {
+      console.error(
+        "Logout failed:",
+        error.response?.data?.message || error.message
+      );
+    }
+  }
   return (
     <Navbar bg="white" className="border-bottom shadow-sm py-3">
       <Container fluid>
@@ -45,7 +61,7 @@ const AppNavbar = () => {
 
               <Dropdown.Divider />
 
-              <Dropdown.Item className="text-danger">
+              <Dropdown.Item className="text-danger" onClick={handleLogout}>
                 <BoxArrowRight className="me-2" />
                 Logout
               </Dropdown.Item>

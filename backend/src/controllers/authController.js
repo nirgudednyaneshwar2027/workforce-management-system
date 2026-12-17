@@ -87,29 +87,41 @@ const login = async (req, res, next) => {
   }
 };
 
+
 const refresh = async (req, res, next) => {
-  const refreshToken = req.cookies.refreshToken;
+  const refreshToken = req.cookies?.refreshToken;
 
   try {
-    // 1. Check refresh token
+    // 1. Check refresh token cookie
     if (!refreshToken) {
-      const error = new Error("Refresh token not found");
-      error.statusCode = 401;
-      return next(error);
+      return res.status(401).json({
+        success: false,
+        message: "Refresh token not found. Please login again.",
+      });
     }
 
-    // 2. Verify JWT refresh token
-    const decoded = jwt.verifyJwtRefreshToken(refreshToken);
+    // 2. Verify refresh JWT
+    let decoded;
 
-    // 3. Find user's stored refresh tokens
+    try {
+      decoded = jwt.verifyJwtRefreshToken(refreshToken);
+    } catch (error) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired refresh token. Please login again.",
+      });
+    }
+
+    // 3. Find active refresh tokens for this user
     const storedTokens = await RefreshToken.findAll({
       where: {
         user_id: decoded.id,
+        revoked_at: null,
       },
     });
 
-    // 4. Compare refresh token with stored hash
-    let validToken = null;
+    // 4. Match browser token with stored bcrypt hash
+    let matchedToken = null;
 
     for (const storedToken of storedTokens) {
       const isValid = await bcrypt.compare(
@@ -118,44 +130,116 @@ const refresh = async (req, res, next) => {
       );
 
       if (isValid) {
-        validToken = storedToken;
+        matchedToken = storedToken;
         break;
       }
     }
 
-    if (!validToken) {
-      const error = new Error("Invalid refresh token");
-      error.statusCode = 401;
-      return next(error);
+    // 5. Reject if no matching active token
+    if (!matchedToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Refresh token revoked or not found. Please login again.",
+      });
     }
 
-    // 5. Check token expiry
-    if (new Date(validToken.expires_at) < new Date()) {
-      await validToken.destroy();
+    // 6. Check database expiry
+    if (new Date(matchedToken.expires_at) <= new Date()) {
+      await matchedToken.destroy();
 
-      const error = new Error("Refresh token expired");
-      error.statusCode = 401;
-      return next(error);
+      return res.status(401).json({
+        success: false,
+        message: "Refresh token expired. Please login again.",
+      });
     }
 
-    // 6. Generate new access token
-    const accessToken = jwt.generateJwtAccessToken({
-      id: decoded.id,
-      email: decoded.email,
-    });
+    // 7. Find user
+    const user = await User.findByPk(decoded.id);
 
-    // 7. Return new access token
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found. Please login again.",
+      });
+    }
+
+    // 8. Generate new access token
+    const accessToken = jwt.generateJwtAccessToken(user);
+
+    // 9. Return new token and user information
     return res.status(200).json({
       success: true,
-      message: "Token refreshed successfully",
+      message: "Access token refreshed successfully",
       accessToken,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
     });
+
   } catch (error) {
     next(error);
   }
 };
 
+
+const logout = async (req, res, next) => {
+  const refreshToken = req.cookies?.refreshToken;
+
+  try {
+    if (refreshToken) {
+      try {
+        // 1. Verify refresh token
+        const decoded = jwt.verifyJwtRefreshToken(refreshToken);
+
+        // 2. Find user's active refresh tokens
+        const storedTokens = await RefreshToken.findAll({
+          where: {
+            user_id: decoded.id,
+            revoked_at: null,
+          },
+        });
+
+        // 3. Find matching token hash
+        for (const storedToken of storedTokens) {
+          const isValid = await bcrypt.compare(
+            refreshToken,
+            storedToken.token_hash
+          );
+
+          if (isValid) {
+            // 4. Revoke refresh token
+            storedToken.revoked_at = new Date();
+            await storedToken.save();
+            break;
+          }
+        }
+      } catch (error) {
+        // Invalid or expired refresh token.
+        // We will still clear the browser cookie.
+      }
+    }
+
+    // 5. Clear HttpOnly cookie
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Logout successful",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 module.exports = {
   login,
   refresh,
+  logout,
 };
