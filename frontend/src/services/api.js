@@ -1,10 +1,16 @@
 
 import axios from "axios";
-import store  from "../redux/store";
+import store from "../redux/store";
+
 import {
   loginSuccess,
   logout,
 } from "../redux/slices/authSlice";
+
+import {
+  showLoader,
+  hideLoader,
+} from "../redux/slices/loaderSlice";
 
 const axiosInstance = axios.create({
   baseURL: "http://localhost:3000/api",
@@ -17,6 +23,14 @@ const axiosInstance = axios.create({
 // Refresh queue variables
 let isRefreshing = false;
 let failedQueue = [];
+
+// Helper: stop loader for a completed request
+const completeLoader = (config) => {
+  if (config?._loaderStarted) {
+    store.dispatch(hideLoader());
+    config._loaderStarted = false;
+  }
+};
 
 // Process waiting requests
 const processQueue = (error, token = null) => {
@@ -34,6 +48,11 @@ const processQueue = (error, token = null) => {
 // 1. REQUEST INTERCEPTOR
 axiosInstance.interceptors.request.use(
   (config) => {
+    // Start global loader
+    store.dispatch(showLoader());
+    config._loaderStarted = true;
+
+    // Attach access token
     const state = store.getState();
     const accessToken = state.auth?.accessToken;
 
@@ -48,10 +67,18 @@ axiosInstance.interceptors.request.use(
 
 // 2. RESPONSE INTERCEPTOR
 axiosInstance.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Stop loader on success
+    completeLoader(response.config);
+
+    return response;
+  },
 
   async (error) => {
     const originalRequest = error.config;
+
+    // Stop loader for the failed request
+    completeLoader(originalRequest);
 
     if (
       error.response?.status === 401 &&
@@ -61,10 +88,9 @@ axiosInstance.interceptors.response.use(
       !originalRequest.url?.includes("/auth/login") &&
       !originalRequest.url?.includes("/auth/logout")
     ) {
-      // Mark request as already retried
       originalRequest._retry = true;
 
-      // If refresh is already running, wait for it
+      // If refresh is already running, wait
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
@@ -105,10 +131,8 @@ axiosInstance.interceptors.response.use(
         return axiosInstance(originalRequest);
 
       } catch (refreshError) {
-        // Reject waiting requests
         processQueue(refreshError, null);
 
-        // Clear authentication
         store.dispatch(logout());
 
         return Promise.reject(refreshError);

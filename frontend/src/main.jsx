@@ -9,7 +9,8 @@ import store from "./redux/store";
 import authInitializer from "./redux/authInitializer";
 
 import "bootstrap/dist/css/bootstrap.min.css";
-
+import GlobalLoader from "./components/commen/GlobalLoader";
+import ToastProvider from "./components/notifications/ToastProvider";
 const initializeApp = async () => {
   await authInitializer();
 
@@ -19,6 +20,8 @@ const initializeApp = async () => {
     <React.StrictMode>
       <Provider store={store}>
         <BrowserRouter>
+        <GlobalLoader />
+        <ToastProvider />
           <App />
         </BrowserRouter>
       </Provider>

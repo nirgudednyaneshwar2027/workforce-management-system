@@ -1,14 +1,67 @@
 const Employee = require("../models/Employee");
 const User = require("../models/User");
+const { Op } = require("sequelize");
 const sequelize = require("../config/db");
 const Department = require("../models/Department");
 const bcrypt = require("bcrypt");
 const getEmployees = async (req, res, next) => {
   try {
-    const employees = await Employee.findAll();
+    const { search, department_id } = req.query;
+
+    // 1. Pagination
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = 20;
+    const offset = (page - 1) * limit;
+
+    // 2. Dynamic conditions
+    const where = {};
+
+    if (department_id) {
+      where.department_id = Number(department_id);
+    }
+
+    if (search) {
+      where[Op.or] = [
+        { employee_code: { [Op.like]: `%${search}%` } },
+        { designation: { [Op.like]: `%${search}%` } },
+        { "$User.name$": { [Op.like]: `%${search}%` } },
+        { "$User.email$": { [Op.like]: `%${search}%` } },
+      ];
+    }
+
+    // 3. Fetch employees with pagination
+    const { count, rows: employees } = await Employee.findAndCountAll({
+      where,
+      include: [
+        {
+          model: User,
+          attributes: ["name", "email"],
+          required: true,
+        },
+        {
+          model: Department,
+          attributes: ["id", "department_name"],
+          required: false,
+        },
+      ],
+      limit,
+      offset,
+      order: [["created_at", "DESC"]],
+      distinct: true,
+    });
+
+    // 4. Pagination details
+    const totalPages = Math.ceil(count / limit);
+
     return res.status(200).json({
       success: true,
       data: employees,
+      pagination: {
+        totalEmployees: count,
+        currentPage: page,
+        limit,
+        totalPages,
+      },
     });
   } catch (error) {
     next(error);
@@ -18,16 +71,30 @@ const getEmployees = async (req, res, next) => {
 const getEmployeeById = async (req, res, next) => {
   console.log("run getEmployeeByID");
   try {
-    const id = req.params.id;
-    console.log(id);
-    if (!id) {
+    const employeeId = req.params.id;
+
+    if (!employeeId) {
       const error = new Error("Employee ID is required!");
       error.statusCode = 400;
       return next(error);
     }
 
-    const employee = await Employee.findByPk(id);
-
+    const employee = await Employee.findOne({
+      where: {
+        id: employeeId,
+      },
+      include: [
+        {
+          model: User,
+          attributes: ["id", "name", "email"],
+        },
+        {
+          model: Department,
+          attributes: ["id", "department_name"],
+        },
+      ],
+    });
+console.log(employee)
     if (!employee) {
       const error = new Error("Employee not found!");
       error.statusCode = 404;

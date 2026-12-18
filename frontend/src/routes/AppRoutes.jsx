@@ -8,6 +8,7 @@ import Login from "../pages/auth/Login";
 import Dashboard from "../pages/dashboard/Dashboard";
 
 import ProtectedRoute from "./ProtectedRoute";
+import EmployeeManagement from "../pages/employees/EmployeeList";
 
 const AppRoutes = () => {
   return (
@@ -21,6 +22,7 @@ const AppRoutes = () => {
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<DashboardLayout />}>
           <Route index element={<Dashboard />} />
+          <Route path="/dashboard/employees" element={<EmployeeManagement />}/>
         </Route>
       </Route>
 
